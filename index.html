@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sprech-Prompter</title>
+<meta name="claude:search" content="Ein Teleprompter zum Vorlesen: Man fügt seinen Redetext ein, das Mikrofon hört zu, und das Wort, das als Nächstes zu sprechen ist, füllt sich Buchstabe für Buchstabe wie bei Karaoke. Dunkles Studio-Design mit Fokuszeile, Auto-Scroll, Pausen- und Betonungsmarkern, Timer und Live-Sprechtempo. Ein Knopf setzt Atempausen automatisch und teilt lange Sätze in Sinnzeilen; ein Probe-Modus wertet Tempo, Pausen und übersprungene Wörter aus.">
+<meta name="theme-color" content="#0a0b0d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Prompter">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ruhig, präzise, Studiotechnik – nichts lenkt vom Text ab
+   IDEA: Fernseh-Teleprompter; das nächste Wort füllt sich Buchstabe für Buchstabe wie bei Karaoke
+   PICTURE: die Lesebühne selbst, bildschirmfüllend, mit Glas-Kapsel um das aktive Wort
+   COLOUR and TYPE: Studioschwarz, Papierweiß, On-Air-Rot als einziger Akzent; Atkinson Hyperlegible + Inter Tight
+   LAYOUT: Glas-Kopfleiste mit Messwerten, Bühne, schwebendes Bedien-Dock unten */
+:root{color-scheme:dark;--bg:#0a0b0d;--bg2:#131519;--gl:rgba(24,26,31,.82);--ln:rgba(255,255,255,.08);--ln2:rgba(255,255,255,.15);--ink:#ece9e2;--mu:#8e939c;--base:#5a5f68;--acc:#ff5c45;--cool:#86caff;--fs:46px;--lh:1.6;--f:40%;--dim:.3;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Inter Tight",-apple-system,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;-webkit-font-smoothing:antialiased}
+button,select,input,textarea{font:inherit;color:inherit}
+.b{min-height:44px;min-width:44px;padding:0 14px;border-radius:12px;border:1px solid var(--ln2);background:rgba(255,255,255,.04);display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;white-space:nowrap;touch-action:manipulation;transition:background .2s,border-color .2s}
+.b:hover{background:rgba(255,255,255,.08)}
+.b:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--cool);outline-offset:2px}
+.b svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.b[disabled]{opacity:.4;cursor:not-allowed}
+.view{position:fixed;inset:0;display:flex;flex-direction:column}
+.view[hidden]{display:none}
+.hdr{position:relative;z-index:3;display:flex;align-items:center;gap:8px;padding:calc(10px + var(--sat)) calc(14px + var(--sar)) 10px calc(14px + var(--sal));border-bottom:1px solid var(--ln);background:var(--bg)}
+@keyframes pulse{50%{transform:scale(1.25);opacity:.6}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<section class="view" id="pv" aria-label="Vortrag">
+<style>
+.grp{display:flex;gap:8px;flex:1}.grp.r{justify-content:flex-end}
+.stats{display:flex;gap:clamp(16px,3.4vw,46px)}
+.st{text-align:center}
+.st small{display:block;font-size:13px;color:var(--mu)}
+.st b{font-size:21px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.st em{font-style:normal;font-size:13px;font-weight:500;margin-left:5px;color:var(--mu)}
+.pr::before{content:"";width:9px;height:9px;border-radius:50%;border:2px solid currentColor}
+.pr.on{border-color:var(--acc);color:var(--acc)}.pr.on::before{background:var(--acc);animation:pulse 1.2s infinite}
+.prog{height:2px;background:var(--ln)}.prog i{display:block;height:100%;width:0;background:var(--ink);transition:width .4s}
+.stage{position:relative;flex:1;overflow:hidden;user-select:none;-webkit-user-select:none;background:radial-gradient(70% 45% at 50% var(--f),rgba(255,255,255,.035),transparent 70%);-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 calc(var(--f) - 28%),#000 calc(var(--f) + 32%),transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 calc(var(--f) - 28%),#000 calc(var(--f) + 32%),transparent 100%)}
+.fl{position:absolute;left:calc(10px + var(--sal));top:var(--f);width:0;height:0;border:8px solid transparent;border-left:11px solid var(--acc);transform:translateY(-50%);pointer-events:none}
+.txt{position:relative;max-width:min(1100px,92vw);margin:0 auto;padding:0 clamp(34px,5vw,72px);font-family:"Atkinson Hyperlegible",-apple-system,sans-serif;font-size:var(--fs);line-height:var(--lh);transition:transform .55s cubic-bezier(.2,.7,.2,1);will-change:transform}
+.txt p{margin:0 0 .7em}
+.w{position:relative;z-index:1;cursor:pointer;transition:opacity .4s,color .4s}
+.w.d{opacity:var(--dim)}
+.w.em{font-weight:700;text-decoration:underline;text-decoration-color:var(--acc);text-decoration-thickness:.06em;text-underline-offset:.2em}
+.w.a{color:var(--base);-webkit-text-fill-color:transparent;background:linear-gradient(90deg,#fff var(--p,0%),var(--base) var(--p,0%));-webkit-background-clip:text;background-clip:text}
+.pz{display:inline-block;width:.2em;height:.72em;margin:0 .18em;border-inline:.06em solid var(--acc);vertical-align:-.03em;opacity:.85}
+.hl{position:absolute;left:0;top:0;z-index:0;border-radius:.24em;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(255,255,255,.13),0 .35em 1.6em rgba(0,0,0,.5);transition:transform .32s cubic-bezier(.3,.7,.2,1),width .32s,height .32s,opacity .25s;pointer-events:none}
+.hl i{position:absolute;left:.2em;bottom:.14em;height:.07em;width:calc((100% - .4em)*var(--q,0));background:var(--acc);border-radius:1em;box-shadow:0 0 .45em rgba(255,92,69,.75)}
+.hl.wait i{animation:wt 1.1s ease-in-out infinite}
+@keyframes wt{50%{opacity:.3}}
+.empty[hidden]{display:none}
+.empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--mu);font-size:20px;text-align:center;padding:20px}
+.cd{position:absolute;inset:0;display:grid;place-items:center;font:700 clamp(120px,24vw,280px)/1 "Inter Tight",sans-serif;background:rgba(10,11,13,.75);z-index:6}
+.cd[hidden]{display:none}.cd span{animation:pop .9s ease-out}
+@keyframes pop{from{transform:scale(1.35);opacity:0}30%{opacity:1}to{transform:scale(1)}}
+.foot{position:relative;z-index:3;display:flex;flex-direction:column;align-items:center;gap:10px;padding:4px 14px calc(14px + var(--sab))}
+.chip{display:flex;align-items:center;gap:9px;max-width:min(680px,92vw);padding:7px 15px;border-radius:99px;background:var(--gl);border:1px solid var(--ln);font-size:14px;color:var(--mu)}
+.chip span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip .dot{width:8px;height:8px;border-radius:50%;background:var(--mu);flex:none}
+.chip.live{color:var(--ink)}.chip.live .dot{background:var(--acc);animation:pulse 1.2s infinite}
+.dock{display:flex;align-items:center;gap:6px;padding:8px;border-radius:22px;background:var(--gl);border:1px solid var(--ln2);box-shadow:0 18px 50px rgba(0,0,0,.55);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+.dock .b{border-color:transparent;background:transparent}
+.dock .b:hover{background:rgba(255,255,255,.07)}
+.sep{width:1px;height:34px;background:var(--ln2);margin:0 4px}
+.dock .play{height:56px;min-width:130px;border-radius:15px;background:var(--ink);color:#0a0b0d;font-weight:600;font-size:17px}
+.dock .play:hover{background:#fff}
+.dock .mic{height:56px;border-radius:15px;padding:0 18px;font-weight:600;background:rgba(255,255,255,.06);border-color:var(--ln2)}
+.dock .mic.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.wave{display:none;gap:3px;align-items:center;height:18px}
+.mic.on .wave{display:flex}.mic.on svg{display:none}
+.wave i{width:3px;height:100%;background:#fff;border-radius:2px;animation:wv .9s ease-in-out infinite}
+.wave i:nth-child(2){animation-delay:-.3s}.wave i:nth-child(3){animation-delay:-.6s}.wave i:nth-child(4){animation-delay:-.15s}
+@keyframes wv{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1)}}
+.toast{position:absolute;left:50%;top:calc(80px + var(--sat));z-index:8;width:min(540px,92vw);display:flex;gap:12px;align-items:flex-start;padding:14px 12px 14px 16px;border-radius:16px;background:#1c1e23;border:1px solid var(--ln2);box-shadow:0 20px 60px rgba(0,0,0,.6);transform:translate(-50%,-12px);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}
+.toast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.toast::before{content:"";width:10px;height:10px;margin-top:6px;border-radius:50%;background:var(--acc);flex:none}
+.toast div{flex:1}.toast b{display:block;font-weight:600}.toast p{margin:3px 0 0;color:var(--mu);font-size:14px}
+.toast .b{min-height:36px;min-width:36px;padding:0;border-color:transparent}
+@media(max-width:760px){.lbl,.st.n{display:none}.st b{font-size:17px}.stats{gap:14px}.dock .play{min-width:92px}.dock .mic span{display:none}}
+</style>
+<div class="hdr">
+  <div class="grp">
+    <button class="b" id="toEd" type="button"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg><span class="lbl">Text</span></button>
+    <button class="b pr" id="probe" type="button">Probe</button>
+  </div>
+  <div class="stats">
+    <div class="st"><small>Zeit</small><b id="sT">0:00</b></div>
+    <div class="st"><small>Tempo</small><b id="sW">–</b><em id="sZ">W/Min</em></div>
+    <div class="st"><small>Rest</small><b id="sR">0:00</b></div>
+    <div class="st n"><small>Wort</small><b id="sN">0/0</b></div>
+  </div>
+  <div class="grp r">
+    <button class="b" id="opSet" type="button" aria-label="Einstellungen"><svg viewBox="0 0 24 24"><path d="M4 7h9M18 7h2M4 17h3M12 17h8"/><circle cx="15.5" cy="7" r="2.2"/><circle cx="9.5" cy="17" r="2.2"/></svg></button>
+    <button class="b" id="fsBtn" type="button" aria-label="Vollbild"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  </div>
+</div>
+<div class="prog"><i id="pg"></i></div>
+<div class="stage" id="stage">
+  <div class="fl"></div>
+  <div class="txt" id="txt"><div class="hl"><i></i></div></div>
+  <div class="empty" id="empty" hidden>Noch kein Text. Tippe oben auf „Text“.</div>
+</div>
+<div class="cd" id="cd" hidden></div>
+<div class="toast" id="toast" role="alert"><div><b id="tT"></b><p id="tP"></p></div><button class="b" id="tX" type="button" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+<div class="foot">
+  <div class="chip" id="chip"><i class="dot"></i><span id="chipT">Bereit</span></div>
+  <div class="dock">
+    <button class="b" id="rst" type="button" aria-label="Zurück zum Anfang"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4"/></svg></button>
+    <button class="b" id="prv" type="button" aria-label="Wort zurück"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <button class="b play" id="play" type="button"></button>
+    <button class="b" id="nxt" type="button" aria-label="Wort vor"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+    <span class="sep"></span>
+    <button class="b mic" id="mic" type="button"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="wave"><i></i><i></i><i></i><i></i></span><span id="micL">Mikro</span></button>
+  </div>
+</div>
+
+<style>
+.sheet{position:absolute;top:0;right:0;bottom:0;width:min(400px,100%);background:#15171b;border-left:1px solid var(--ln2);padding:calc(18px + var(--sat)) calc(22px + var(--sar)) calc(30px + var(--sab)) 22px;overflow:auto;transform:translateX(102%);transition:transform .3s ease;z-index:9;box-shadow:-24px 0 70px rgba(0,0,0,.6)}
+.sheet.open{transform:none}
+.sh{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+.sh h2{font-size:22px;margin:0}
+.row{margin-bottom:16px}
+.row label{display:flex;justify-content:space-between;gap:10px;font-size:15px;font-weight:500}
+.row output{font-variant-numeric:tabular-nums;color:var(--mu);white-space:nowrap}
+input[type=range]{width:100%;height:34px;accent-color:var(--ink)}
+select{width:100%;min-height:44px;margin-top:6px;background:var(--bg);border:1px solid var(--ln2);border-radius:12px;padding:0 10px;font-size:16px}
+.pre{display:flex;gap:8px;margin:4px 0 18px}.pre .b{flex:1;font-size:14px;padding:0 6px}
+.tip{font-size:14px;color:var(--mu);border-top:1px solid var(--ln);padding-top:14px;margin:6px 0 0}
+.tip b{color:var(--ink);font-weight:600}
+kbd{font:13px "Inter Tight";border:1px solid var(--ln2);border-radius:5px;padding:0 5px;color:var(--ink)}
+</style>
+<aside class="sheet" id="sheet" aria-label="Einstellungen">
+  <div class="sh"><h2>Einstellungen</h2><button class="b" id="clSet" type="button" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="row"><label for="iW">Tempo<output id="oW"></output></label><input type="range" id="iW" min="80" max="220" step="5"></div>
+  <div class="pre"><button class="b" type="button" data-w="120">Ruhig 120</button><button class="b" type="button" data-w="140">Vortrag 140</button><button class="b" type="button" data-w="160">Lebhaft 160</button></div>
+  <div class="row"><label for="iP">Länge einer Pause //<output id="oP"></output></label><input type="range" id="iP" min="0.3" max="2.5" step="0.1"></div>
+  <div class="row"><label for="iF">Schriftgröße<output id="oF"></output></label><input type="range" id="iF" min="24" max="88" step="2"></div>
+  <div class="row"><label for="iL">Zeilenabstand<output id="oL"></output></label><input type="range" id="iL" min="1.25" max="2.1" step="0.05"></div>
+  <div class="row"><label for="iY">Höhe der Fokuszeile<output id="oY"></output></label><input type="range" id="iY" min="20" max="60" step="1"></div>
+  <div class="row"><label for="iD">Gelesenes abdunkeln<output id="oD"></output></label><input type="range" id="iD" min="0.1" max="1" step="0.05"></div>
+  <div class="row"><label for="iC">Countdown vor dem Start</label><select id="iC"><option value="0">Aus</option><option value="3">3 Sekunden</option><option value="5">5 Sekunden</option></select></div>
+  <div class="row"><label for="iG">Sprache der Spracherkennung</label><select id="iG"><option value="auto">Automatisch</option><option value="de">Deutsch</option><option value="en">Englisch</option></select></div>
+  <p class="tip"><b>So läuft's:</b> Das Wort in der Kapsel ist dran. Es füllt sich in deinem Tempo von links nach rechts und springt weiter, sobald das Mikro es gehört hat. Ohne Mikro übernimmt das eingestellte Tempo.</p>
+  <p class="tip"><b>Wie die Profis:</b> Viele geübte Redner liegen bei etwa 130–160 Wörtern pro Minute und machen nach Kernaussagen 1–2 Sekunden Pause.</p>
+  <p class="tip"><kbd>Leertaste</kbd> Start/Pause · <kbd>←</kbd><kbd>→</kbd> Wort · <kbd>↑</kbd><kbd>↓</kbd> Tempo · <kbd>M</kbd> Mikro · Wort antippen springt dorthin.</p>
+</aside>
+</section>
+
+<section class="view" id="ev" hidden aria-label="Text bearbeiten">
+<style>
+.ed{flex:1;overflow:auto;padding:clamp(20px,3vw,44px) calc(max(4vw,16px) + var(--sar)) calc(40px + var(--sab)) calc(max(4vw,16px) + var(--sal))}
+.ein{max-width:920px;margin:0 auto}
+.ed h1{font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0 0 8px;text-wrap:balance}
+.lead{color:var(--mu);margin:0 0 20px;max-width:64ch}.lead b{color:var(--ink)}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+textarea{width:100%;min-height:50vh;background:var(--bg2);border:1px solid var(--ln2);border-radius:16px;padding:20px 22px;font:19px/1.7 "Atkinson Hyperlegible",-apple-system,sans-serif;resize:vertical}
+.meta{display:flex;gap:22px;flex-wrap:wrap;color:var(--mu);margin:12px 0 22px;font-size:15px}
+.meta b{color:var(--ink);font-variant-numeric:tabular-nums}
+.go{height:56px;padding:0 28px;background:var(--ink)!important;color:#0a0b0d;border-color:var(--ink)!important;font-weight:600;font-size:17px}
+.smp{font-size:13px;color:var(--mu);margin:8px 0 0}
+.b.hi{background:var(--ink);color:#0a0b0d;border-color:var(--ink);font-weight:600}
+.b.hi:hover{background:#fff}
+.auto{display:flex;gap:6px 22px;flex-wrap:wrap;align-items:center;color:var(--mu);font-size:15px;margin:0 0 12px}
+.ck{display:flex;gap:9px;align-items:center;min-height:44px;cursor:pointer}
+.ck input{width:22px;height:22px;margin:0;accent-color:var(--ink)}
+.auto select{width:auto;display:inline-block;margin:0 6px;min-height:40px}
+.done{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:8px 8px 8px 16px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid var(--ln2);margin:0 0 12px;font-size:15px}
+.done[hidden]{display:none}
+</style>
+<div class="hdr"><button class="b" id="edBack" type="button"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>Prompter</button></div>
+<div class="ed"><div class="ein">
+  <h1>Dein Redetext</h1>
+  <p class="lead">Füge hier den Text ein, den du vorliest. Setze <b>//</b> für eine Atempause und <b>*Sternchen*</b> um Wörter, die du betonen willst – auch über mehrere Wörter hinweg.</p>
+  <div class="tools">
+    <button class="b hi" id="tAuto" type="button"><svg viewBox="0 0 24 24"><path d="M5 19L16 8M14 4l1 2 2 1-2 1-1 2-1-2-2-1 2-1zM19 12l.7 1.3L21 14l-1.3.7L19 16l-.7-1.3L17 14l1.3-.7z"/></svg>Automatisch markieren</button>
+    <button class="b" id="tPz" type="button">Pause // einfügen</button>
+    <button class="b" id="tEm" type="button">Auswahl betonen</button>
+    <button class="b" id="tSm" type="button">Beispiel laden</button>
+    <button class="b" id="tCl" type="button">Leeren</button>
+  </div>
+  <div class="auto">
+    <label class="ck"><input type="checkbox" id="aL">Lange Sätze in Sinnzeilen umbrechen</label>
+    <label>Atempause spätestens nach<select id="aN"><option value="12">12</option><option value="16">16</option><option value="20">20</option></select>Wörtern</label>
+  </div>
+  <div class="done" id="aDone" hidden><span id="aMsg"></span><button class="b" id="aUndo" type="button">Rückgängig</button></div>
+  <textarea id="ta" spellcheck="true" aria-label="Redetext"></textarea>
+  <p class="smp" id="smpN">Beispieltext – ersetze ihn durch deinen eigenen.</p>
+  <div class="meta"><span><b id="mW">0</b> Wörter</span><span><b id="mP">0</b> Pausen</span><span>ca. <b id="mD">0:00</b> Min bei <b id="mR">140</b> Wörtern/Min</span></div>
+  <button class="b go" id="go" type="button"><svg viewBox="0 0 24 24"><path d="M7 5v14l12-7z" fill="currentColor"/></svg>Zum Prompter</button>
+</div></div>
+</section>
+
+<section class="view" id="rv" hidden aria-label="Auswertung der Probe">
+<style>
+.rp{flex:1;overflow:auto;padding:clamp(20px,3vw,44px) calc(max(4vw,16px) + var(--sar)) calc(48px + var(--sab)) calc(max(4vw,16px) + var(--sal))}
+.rin{max-width:1000px;margin:0 auto}
+.rp h1{font-size:clamp(30px,4.4vw,48px);line-height:1.05;margin:0 0 6px;text-wrap:balance}
+.rp h2{font-size:22px;margin:36px 0 12px}
+.sub{color:var(--mu);margin:0 0 22px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--ln2);border:1px solid var(--ln2);border-radius:16px;overflow:hidden}
+.tile{background:var(--bg2);padding:16px 18px}
+.tile small{display:block;color:var(--mu);font-size:14px}
+.tile b{display:block;font-size:clamp(28px,3.4vw,38px);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.2}
+.tile span{font-size:13px;color:var(--mu)}
+.fig{position:relative;min-height:300px;background:var(--bg2);border:1px solid var(--ln2);border-radius:16px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.tips{margin:0;padding:0;list-style:none;display:grid;gap:10px}
+.tips li{background:var(--bg2);border:1px solid var(--ln2);border-radius:14px;padding:14px 16px 14px 44px;position:relative;max-width:75ch}
+.tips li::before{content:"";position:absolute;left:18px;top:21px;width:10px;height:10px;border-radius:50%;background:var(--ink)}
+.tips li.warn::before{background:var(--acc)}
+.leg{display:flex;gap:18px;flex-wrap:wrap;color:var(--mu);font-size:14px;margin-bottom:12px}
+.leg i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+.rtxt{font:20px/1.75 "Atkinson Hyperlegible",-apple-system,sans-serif;background:var(--bg2);border:1px solid var(--ln2);border-radius:16px;padding:18px 22px}
+.rtxt p{margin:0 0 .8em}
+.sn.f{background:rgba(255,92,69,.22);box-shadow:0 2px 0 var(--acc)}
+.sn.s{background:rgba(134,202,255,.18);box-shadow:0 2px 0 var(--cool)}
+.rtxt s{color:var(--mu);text-decoration-color:var(--acc);text-decoration-thickness:2px}
+.rtxt .un{opacity:.45}
+.rpz{display:inline-block;width:.24em;height:.8em;margin:0 .2em;border-inline:.07em solid var(--ink);vertical-align:-.05em}
+.rpz.miss{border-color:var(--acc)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:10px 12px;border-bottom:1px solid var(--ln);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mu);font-weight:500;font-size:14px}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:30px}
+</style>
+<div class="hdr"><button class="b" id="rTop" type="button"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>Prompter</button></div>
+<div class="rp"><div class="rin">
+  <h1 id="rTitle"></h1>
+  <p class="sub" id="rSub"></p>
+  <div class="tiles" id="rTiles"></div>
+  <h2>Tempo-Verlauf</h2>
+  <div class="fig"><svg id="rSvg" role="img" aria-label="Sprechtempo über die Zeit"></svg></div>
+  <h2>Was du verbessern kannst</h2>
+  <ul class="tips" id="rTips"></ul>
+  <h2>Dein Text, eingefärbt nach Tempo</h2>
+  <div class="leg"><span><i style="background:rgba(255,92,69,.4)"></i>zu schnell (über 165)</span><span><i style="background:rgba(134,202,255,.35)"></i>langsam (unter 115)</span><span><i style="border:2px solid var(--acc)"></i>Pause nicht gehalten</span><span><s>Wort</s> evtl. übersprungen</span></div>
+  <div class="rtxt" id="rTxt"></div>
+  <h2>Letzte Proben</h2>
+  <div style="overflow-x:auto"><table><thead><tr><th>Datum</th><th>Dauer</th><th>Ø Tempo</th><th>im Ziel</th><th>Pausen</th></tr></thead><tbody id="rHist"></tbody></table></div>
+  <div class="acts"><button class="b go" id="rAgain" type="button">Nochmal proben</button><button class="b" id="rBack" type="button">Zurück zum Prompter</button></div>
+</div></div>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const SAMPLE=`Guten Morgen zusammen. // Ich möchte Ihnen heute zeigen, warum die *ersten dreißig Sekunden* einer Rede so viel entscheiden. //
+
+Ihr Publikum bildet sich sehr schnell ein Urteil. // Nicht nur über den Inhalt, sondern über *Sie*. Über Ihre Haltung, Ihre Stimme und Ihr Tempo. //
+
+Deshalb gilt: Sprechen Sie langsamer, als es sich richtig anfühlt. Setzen Sie Pausen ganz bewusst. // Denn eine Pause ist kein Loch – sie ist der Moment, in dem Ihre Worte *ankommen*. //
+
+Und zum Schluss: Schauen Sie Ihr Publikum an, nicht Ihr Blatt. // Genau dafür ist dieser Prompter da.`;
+const DEF={wpm:140,pause:.8,fs:46,lh:1.6,fy:40,dim:.3,cd:3,lang:'auto'};
+let S={...DEF},text=SAMPLE;
+try{const v2=JSON.parse(localStorage.getItem('sprechprompter.v2')||'null'),v1=JSON.parse(localStorage.getItem('sprechprompter.v1')||'null');
+  if(v2){S={...DEF,...v2.S};if(typeof v2.text==='string')text=v2.text}
+  else if(v1){S={...DEF,...v1.S,lang:'auto'};if(typeof v1.text==='string')text=v1.text}}catch(e){}
+const save=()=>{try{localStorage.setItem('sprechprompter.v2',JSON.stringify({S,text}))}catch(e){}};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>s.toLowerCase().replace(/ß/g,'ss').replace(/[^\p{L}\p{N}]+/gu,'');
+const mmss=ms=>{const s=Math.max(0,Math.round(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const inClaude=!!(window.claude&&window.claude.use);
+const txt=$('txt'),stage=$('stage'),root=document.documentElement,cd=$('cd');
+let hl=txt.querySelector('.hl'),W=[],els=[],cur=0,playing=false,listening=false,timer=null,cdT=null,elapsed=0,last=performance.now(),stamps=[],wake=null,rec=null,finT=null,raf=0,fillStart=0,fillDur=600;
+
+/* Status & Meldungen */
+function chip(t,live){$('chipT').textContent=t;$('chip').classList.toggle('live',!!live)}
+let toastT=null;
+function toast(title,body){$('tT').textContent=title;$('tP').textContent=body||'';$('toast').classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.remove('show'),12000)}
+$('tX').onclick=()=>$('toast').classList.remove('show');
+
+/* Text zerlegen */
+function parse(src){
+  W=[];let h='',em=false;
+  src.replace(/\r/g,'').split(/\n\s*\n/).forEach(par=>{
+    if(!par.trim())return;h+='<p>';
+    par.split('\n').forEach((line,li)=>{
+      if(li)h+='<br>';
+      line.replace(/\/\//g,' // ').split(/\s+/).filter(Boolean).forEach(tok=>{
+        if(/^\/\/+$/.test(tok)){if(W.length)W[W.length-1].pz++;h+='<span class="pz" role="img" aria-label="Pause"></span> ';return}
+        let t=tok,close=false;
+        if(t.startsWith('*')){em=true;t=t.slice(1)}
+        const m=t.match(/^(.*?)\*([^\p{L}\p{N}]*)$/u);if(m){t=m[1]+m[2];close=true}
+        if(t){const i=W.length;
+          W.push({t,n:norm(t),em,pz:0,pu:/[.!?…][“"»']?$/.test(t)?2:(/[,;:–—]$/.test(t)||t==='–')?1:0});
+          h+=`<span class="w${em?' em':''}" data-i="${i}">${esc(t)}</span> `}
+        if(close)em=false;
+      });
+    });
+    if(W.length)W[W.length-1].pe=true;
+    h+='</p>';
+  });
+  txt.innerHTML='<div class="hl"><i></i></div>'+h;
+  hl=txt.querySelector('.hl');els=[...txt.querySelectorAll('.w')];cur=0;
+  $('empty').hidden=W.length>0;paint();
+}
+function paint(){
+  els.forEach((e,i)=>{e.classList.toggle('d',i<cur);e.classList.toggle('a',i===cur);e.style.removeProperty('--p')});
+  hl.style.opacity=cur<W.length?'':'0';setP(0);requestAnimationFrame(place);stats();
+}
+function place(){
+  const k=Math.min(cur,W.length-1),e=els[k];if(!e)return;const pad=S.fs*.16;
+  if(cur<W.length){hl.style.width=e.offsetWidth+2*pad+'px';hl.style.height=e.offsetHeight+S.fs*.14+'px';hl.style.transform=`translate(${e.offsetLeft-pad}px,${e.offsetTop-S.fs*.04}px)`}
+  const fy=stage.clientHeight*S.fy/100;
+  txt.style.transform=`translateY(${Math.round(fy-(e.offsetTop+e.offsetHeight/2))}px)`;
+}
+
+/* aktives Wort: cur = das Wort, das als Nächstes gesprochen wird */
+function setCur(i,src='hand',skips=[]){
+  if(!W.length)return;i=Math.max(0,Math.min(W.length,i));if(i===cur)return;
+  const run=playing||listening,from=cur;
+  for(let k=Math.min(i,cur);k<=Math.min(W.length-1,Math.max(i,cur));k++){const e=els[k];e.classList.toggle('d',k<i);e.classList.remove('a');e.style.removeProperty('--p')}
+  if(i<W.length)els[i].classList.add('a');
+  hl.style.opacity=i<W.length?'':'0';
+  if(i>from&&run){stamps.push([performance.now(),i-from]);if(rec)record(from,i,src,skips)}
+  cur=i;place();stats();startFill();
+  if(src==='hand'&&playing)tick();
+  if(rec&&run&&cur>=W.length){clearTimeout(finT);finT=setTimeout(finishProbe,1200)}
+}
+const clock=()=>elapsed+((playing||listening)?performance.now()-last:0);
+function record(from,to,src,skips){
+  const now=clock();
+  for(let k=from;k<to;k++)if(rec.t[k]==null)rec.t[k]=now;
+  skips.forEach(k=>rec.skip.add(k));
+  rec.src[src]=(rec.src[src]||0)+(to-from);
+}
+
+/* Karaoke-Füllung Buchstabe für Buchstabe */
+function liveWpm(){
+  const now=performance.now();stamps=stamps.filter(s=>s[0]>now-30000);
+  const n=stamps.reduce((a,s)=>a+s[1],0);if(n<5)return 0;
+  return n/(Math.max(8000,now-stamps[0][0])/60000);
+}
+const estMs=w=>60000/(listening?(liveWpm()||S.wpm):S.wpm)*Math.min(1.8,Math.max(.55,w.t.length/6));
+function setP(p){const e=els[cur];if(e)e.style.setProperty('--p',(p*100).toFixed(1)+'%');hl.style.setProperty('--q',p.toFixed(3));hl.classList.toggle('wait',p>=1&&listening)}
+function startFill(){
+  cancelAnimationFrame(raf);if(cur>=W.length)return;
+  if(!(playing||listening)){setP(0);return}
+  fillStart=performance.now();fillDur=estMs(W[cur]);raf=requestAnimationFrame(step);
+}
+function step(t){const p=Math.min(1,Math.max(0,(t-fillStart)/fillDur));setP(p);if(p<1)raf=requestAnimationFrame(step)}
+
+function stats(){
+  const live=liveWpm(),rate=live||S.wpm,rest=Math.max(0,W.length-cur);
+  $('sT').textContent=mmss(clock());
+  $('sW').textContent=live?Math.round(live):'–';
+  const z=$('sZ');
+  if(!live){z.textContent='W/Min';z.style.color=''}
+  else if(live<115){z.textContent='ruhig';z.style.color='var(--cool)'}
+  else if(live<=165){z.textContent='im Ziel';z.style.color='var(--ink)'}
+  else{z.textContent='zu schnell';z.style.color='var(--acc)'}
+  $('sR').textContent=mmss(rest/rate*60000);
+  $('sN').textContent=Math.min(cur+1,W.length)+'/'+W.length;
+  $('pg').style.width=(W.length?cur/W.length*100:0)+'%';
+}
+setInterval(()=>{const now=performance.now();if(playing||listening)elapsed+=now-last;last=now;stats()},250);
+
+/* Tempo-Modus */
+const gapMs=w=>(w.pu===2?380:w.pu===1?170:0)*140/S.wpm+w.pz*S.pause*1000;
+function tick(){
+  clearTimeout(timer);if(!playing||cur>=W.length)return;const w=W[cur];
+  timer=setTimeout(()=>{setCur(cur+1,'tempo');if(cur>=W.length){setPlay(false);return}tick()},estMs(w)+gapMs(w));
+}
+const ICO_PLAY='<svg viewBox="0 0 24 24"><path d="M7 5v14l12-7z" fill="currentColor"/></svg>Start',ICO_PAUSE='<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>Pause';
+const playBtn=on=>{$('play').innerHTML=on?ICO_PAUSE:ICO_PLAY};
+function setPlay(on){
+  clearTimeout(timer);clearInterval(cdT);cd.hidden=true;playing=false;
+  if(on&&W.length){
+    if(listening&&dict)dict.stop().catch(()=>{});
+    if(cur>=W.length)resetPos();
+    keepAwake();playBtn(true);
+    let n=+S.cd;const go=()=>{cd.hidden=true;playing=true;last=performance.now();chip('Tempo-Modus · '+S.wpm+' Wörter/Min',true);startFill();tick()};
+    if(n>0){cd.hidden=false;cd.innerHTML='<span>'+n+'</span>';cdT=setInterval(()=>{n--;if(n<=0){clearInterval(cdT);go()}else cd.innerHTML='<span>'+n+'</span>'},1000);return}
+    go();return;
+  }
+  playBtn(false);startFill();if(!listening)chip('Pausiert');
+}
+const isOn=()=>playing||!cd.hidden;
+$('play').onclick=()=>setPlay(!isOn());
+$('prv').onclick=()=>setCur(cur-1);
+$('nxt').onclick=()=>setCur(cur+1);
+function resetPos(){cur=0;elapsed=0;stamps=[];paint()}
+$('rst').onclick=()=>{setPlay(false);resetPos();if(rec)armProbe()};
+txt.addEventListener('click',e=>{const w=e.target.closest('.w');if(w)setCur(+w.dataset.i)});
+async function keepAwake(){try{if(!wake&&navigator.wakeLock){wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>wake=null)}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(playing||listening))keepAwake()});
+
+/* Spracherkennung */
+let dict=null,finalTxt='',partial='';
+const micB=$('mic'),micL=$('micL');
+function sim(a,b){
+  if(!a||!b)return 0;if(a===b)return 1;
+  if(Math.min(a.length,b.length)>=4&&(a.startsWith(b)||b.startsWith(a)))return .85;
+  const m=a.length,n=b.length;if(Math.abs(m-n)>3)return 0;
+  let p=Array.from({length:n+1},(_,j)=>j);
+  for(let i=1;i<=m;i++){const q=[i];for(let j=1;j<=n;j++)q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=q}
+  return 1-p[n]/Math.max(m,n);
+}
+function align(){
+  if(cur>=W.length||!W.length)return;
+  const all=(finalTxt+' '+partial).split(/\s+/).map(norm).filter(Boolean);
+  const tail=all.slice(-6);if(!tail.length)return;
+  let best=-1,bs=0;
+  for(let p=Math.max(0,cur-1);p<=Math.min(W.length-1,cur+20);p++){
+    if(sim(tail[tail.length-1],W[p].n)<.72)continue;
+    let s=0,q=p;
+    for(let t=tail.length-1;t>=0&&q>=0;t--){
+      const v=sim(tail[t],W[q].n);
+      if(v>=.72){s+=v*(W[q].n.length>3?1:.55);q--}
+      else if(q>0&&sim(tail[t],W[q-1].n)>=.72){s+=.5;q-=2}
+    }
+    s-=Math.max(0,p-cur)*.05;
+    if(s>bs){bs=s;best=p}
+  }
+  if(best<cur)return;
+  const jump=best-cur;
+  if(bs<(jump>3?1.8:.8))return;
+  const win=all.slice(-(jump+10)),skips=[];
+  for(let k=cur;k<best;k++)if(W[k].n&&!win.some(h=>sim(h,W[k].n)>=.72))skips.push(k);
+  setCur(best+1,'mic',skips);
+}
+const MSG={
+  none:inClaude?['Mikro hier nicht verfügbar','Die Claude-App auf dem iPad und Safari geben das Mikro für diese Seite nicht frei. Nutze die Web-Version fürs iPad – dort läuft es.']:['Keine Spracherkennung','Dieser Browser kann keine Spracherkennung. Auf dem iPad Safari nutzen, am Computer Chrome oder Edge.'],
+  not_granted:inClaude?['Mikro nicht erlaubt','Erlaube die Spracheingabe im Menü „Berechtigungen“ dieser Seite und tippe erneut auf Mikro.']:['Mikro nicht erlaubt','Erlaube das Mikrofon für diese Seite. iPad: Einstellungen › Apps › Safari › Mikrofon.'],
+  unavailable:inClaude?['Spracheingabe hier nicht verfügbar','In der Claude-App geht sie nur im Hauptfenster am Computer. Auf dem iPad nutze die Web-Version.']:['Sprache nicht verfügbar','Stell in den Einstellungen die Sprache auf „Automatisch“.'],
+  service:['Diktierfunktion ist aus','iPad: Einstellungen › Allgemein › Tastatur › „Diktierfunktion“ einschalten, dann erneut auf Mikro tippen.'],
+  nomic:['Kein Mikrofon gefunden','Prüfe, ob eine andere App gerade das Mikrofon benutzt.'],
+  network:['Keine Verbindung','Die Spracherkennung braucht eine Internetverbindung.'],
+  rate_limited:['Mikro gerade belegt','Versuch es in ein paar Sekunden noch einmal.'],
+  upstream_error:['Mikro ausgefallen','Die Spracherkennung wurde unterbrochen. Tippe erneut auf Mikro.'],
+  hidden:['Unterbrochen','Die App war im Hintergrund. Tippe auf Mikro, um weiterzumachen.'],
+  time_limit:['60 Minuten erreicht','Tippe erneut auf Mikro, um weiterzumachen.'],
+  dismissed:['Freigabe abgebrochen','Tippe erneut auf Mikro und erlaube die Spracheingabe.']
+};
+function fail(code){const m=MSG[code]||MSG.upstream_error;toast(m[0],m[1]);chip(m[0])}
+micB.onclick=()=>{
+  if(!dict){fail('none');return}
+  if(dict.active()){dict.stop().catch(()=>{});return}
+  clearTimeout(timer);clearInterval(cdT);cd.hidden=true;playing=false;playBtn(false);
+  if(cur>=W.length)resetPos();
+  finalTxt='';partial='';chip('Mikro startet …',true);$('toast').classList.remove('show');
+  dict.start(S.lang==='auto'?{}:{language:S.lang}).catch(e=>fail(e&&e.code));
+};
+/* Browser-eigene Erkennung (Web-Version, z. B. Safari auf dem iPad) */
+function nativeDict(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return null;
+  let r=null,want=false,state='idle',err=null,quick=0,t0=0;const hs={p:[],f:[],s:[]};
+  const emit=(k,v)=>hs[k].forEach(h=>{try{h(v)}catch(e){}});
+  const setS=(st,reason)=>{state=st;emit('s',reason?{state:st,reason}:{state:st})};
+  const lang=()=>S.lang==='en'?'en-US':S.lang==='de'?'de-DE':(navigator.language||'de-DE');
+  function make(){
+    r=new SR();r.lang=lang();r.continuous=true;r.interimResults=true;r.maxAlternatives=1;
+    r.onstart=()=>{t0=performance.now();if(state!=='listening')setS('listening')};
+    r.onresult=e=>{let tmp='';for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript;if(e.results[i].isFinal)emit('f',{text:' '+t});else tmp+=t}emit('p',{text:tmp})};
+    r.onerror=e=>{const c=e.error;if(c==='not-allowed'){err='not_granted'}else if(c==='service-not-allowed'){err='service'}else if(c==='audio-capture'){err='nomic'}else if(c==='network'){err='network'}else if(c==='language-not-supported'){err='unavailable'}};
+    r.onend=()=>{
+      quick=performance.now()-t0<1200?quick+1:0;
+      if(want&&!err&&quick<4){try{make();r.start();return}catch(e){err='upstream_error'}}
+      if(want&&!err&&quick>=4)err='upstream_error';
+      want=false;emit('p',{text:''});setS('idle',err||'stopped');err=null;
+    };
+  }
+  return{
+    start(){return new Promise((res,rej)=>{if(want){res();return}want=true;err=null;quick=0;make();setS('starting');
+      try{r.start();res()}catch(e){want=false;setS('idle','upstream_error');rej({code:'upstream_error'})}})},
+    stop(){want=false;try{r&&r.stop()}catch(e){}return Promise.resolve()},
+    active(){return state!=='idle'},
+    onPartial(h){hs.p.push(h)},onFinal(h){hs.f.push(h)},onState(h){hs.s.push(h)}
+  };
+}
+function wire(){
+  dict.onPartial(e=>{partial=e.text||'';if(partial)chip('„'+partial.split(/\s+/).slice(-7).join(' ')+'“',true);align()});
+  dict.onFinal(e=>{finalTxt+=e.text||'';partial='';if(finalTxt.length>4000)finalTxt=finalTxt.slice(-2000);align()});
+  dict.onState(({state,reason})=>{
+    const on=state!=='idle';micB.classList.toggle('on',on);micL.textContent=on?'Hört zu':'Mikro';
+    if(state==='listening'&&!listening){listening=true;last=performance.now();keepAwake();chip('Hört zu – lies einfach los',true);startFill()}
+    if(state==='idle'){const was=listening;listening=false;startFill();
+      if(reason&&reason!=='stopped'&&reason!=='viewer_stopped')fail(reason);else if(was)chip('Mikro aus')}
+  });
+}
+if(!inClaude){dict=nativeDict();if(dict){wire();chip('Tippe auf Mikro und lies los')}else chip('Tempo-Modus – dieser Browser hat keine Spracherkennung')}
+else{chip('Mikro wird vorbereitet …');
+  (async()=>{try{dict=await window.claude.use('dictation')}catch(e){dict=null}
+    if(dict){wire();chip('Tippe auf Mikro und lies los')}else{micB.classList.add('off');chip('Mikro hier nicht verfügbar – Tempo-Modus nutzen')}})()}
+
+/* Einstellungen */
+const R=[['iW','wpm','oW',v=>v+' W/Min'],['iP','pause','oP',v=>(+v).toFixed(1)+' s'],['iF','fs','oF',v=>v+' px'],['iL','lh','oL',v=>(+v).toFixed(2)],['iY','fy','oY',v=>v+' %'],['iD','dim','oD',v=>Math.round(v*100)+' %']];
+function apply(){
+  root.style.setProperty('--fs',S.fs+'px');root.style.setProperty('--lh',S.lh);
+  root.style.setProperty('--f',S.fy+'%');root.style.setProperty('--dim',S.dim);
+  R.forEach(([i,k,o,f])=>{$(i).value=S[k];$(o).textContent=f(S[k])});
+  $('iC').value=S.cd;$('iG').value=S.lang;$('mR').textContent=S.wpm;
+  requestAnimationFrame(place);meta();save();
+}
+R.forEach(([i,k])=>$(i).addEventListener('input',e=>{S[k]=+e.target.value;apply()}));
+$('iC').onchange=e=>{S.cd=+e.target.value;apply()};
+$('iG').onchange=e=>{S.lang=e.target.value;apply()};
+document.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{S.wpm=+b.dataset.w;apply()});
+$('opSet').onclick=()=>$('sheet').classList.add('open');
+$('clSet').onclick=()=>$('sheet').classList.remove('open');
+const fsOk=document.fullscreenEnabled||document.webkitFullscreenEnabled;
+if(!fsOk)$('fsBtn').hidden=true;
+$('fsBtn').onclick=()=>{try{const d=document,el=root;const p=(d.fullscreenElement||d.webkitFullscreenElement)?(d.exitFullscreen||d.webkitExitFullscreen).call(d):(el.requestFullscreen||el.webkitRequestFullscreen).call(el);if(p&&p.catch)p.catch(()=>{})}catch(e){}};
+
+/* Editor */
+const ta=$('ta');ta.value=text;
+function meta(){
+  const v=ta.value,words=v.replace(/\/\//g,' ').replace(/\*/g,'').split(/\s+/).filter(x=>norm(x)).length,pz=(v.match(/\/\//g)||[]).length;
+  $('mW').textContent=words;$('mP').textContent=pz;$('mD').textContent=mmss((words/S.wpm*60+pz*S.pause)*1000);
+  $('smpN').hidden=v.trim()!==SAMPLE.trim();
+}
+ta.addEventListener('input',()=>{text=ta.value;meta();save()});
+function ins(a,b=''){const s=ta.selectionStart,e=ta.selectionEnd,v=ta.value;ta.value=v.slice(0,s)+a+v.slice(s,e)+b+v.slice(e);ta.focus();ta.selectionStart=ta.selectionEnd=e+a.length+b.length;ta.dispatchEvent(new Event('input'))}
+$('tPz').onclick=()=>ins(' // ');
+$('tEm').onclick=()=>{if(ta.selectionStart===ta.selectionEnd){ta.focus();return}ins('*','*')};
+$('tSm').onclick=()=>{ta.value=SAMPLE;ta.dispatchEvent(new Event('input'))};
+$('tCl').onclick=()=>{ta.value='';ta.dispatchEvent(new Event('input'));ta.focus()};
+
+/* Automatisch markieren: Atempausen setzen, lange Sätze in Sinnzeilen teilen */
+const CONJ=new Set(['und','oder','aber','denn','doch','sondern','weil','dass','wenn','als','während','damit','sodass','obwohl','deshalb','jedoch','trotzdem','sowie','bevor','nachdem','indem','falls','wobei','weshalb','and','but','because','which','that','when','while','although']);
+const ABBR=new Set(['z','b','d','h','u','a','o','s','e','g','i','bzw','ca','nr','dr','prof','st','vgl','usw','etc','inkl','evtl','ggf','bspw','abs','mio','mrd','tel','str','mr','mrs','vs','jh']);
+function isEnd(t,nx){
+  if(!/[.!?…]["“”»«')\]*]*$/.test(t))return false;
+  if(/[!?…]["“”»«')\]*]*$/.test(t))return true;
+  const core=t.replace(/["“”»«'()\[\]*]/g,'').replace(/\.$/,''),lastPart=core.split('.').pop().toLowerCase();
+  if(ABBR.has(core.toLowerCase())||ABBR.has(lastPart))return false;
+  if(nx&&/^\p{Ll}/u.test(nx))return false;
+  return true;
+}
+function autoMark(src,lim,lines){
+  let pz=0,sp=0,ls=0;
+  const cut=seg=>{
+    if(seg.length<=lim)return[seg];
+    const mid=seg.length/2,mn=4;let best=-1,bd=1e9;
+    for(let i=mn-1;i<seg.length-mn;i++)if(/[,;–—]$/.test(seg[i])||/^[–—]$/.test(seg[i+1])){const d=Math.abs(i+1-mid);if(d<bd){bd=d;best=i}}
+    if(best<0)for(let i=mn;i<seg.length-mn-1;i++)if(CONJ.has(norm(seg[i+1]))){const d=Math.abs(i+1-mid);if(d<bd){bd=d;best=i}}
+    if(best<0)return[seg];
+    sp++;return[...cut(seg.slice(0,best+1)),...cut(seg.slice(best+1))];
+  };
+  const colon=s=>{const o=[];let a=0;s.forEach((t,i)=>{if(/:$/.test(t)&&i>=1&&s.length-i-1>=3){o.push(s.slice(a,i+1));a=i+1}});o.push(s.slice(a));return o};
+  const paras=src.replace(/\r/g,'').replace(/\/\/+(?=\s|$)/g,' ').split(/\n\s*\n/).map(p=>p.split(/\s+/).filter(Boolean)).filter(p=>p.length);
+  const out=paras.map((toks,pi)=>{
+    const sents=[];let c=[];
+    toks.forEach((t,i)=>{c.push(t);if(i===toks.length-1||isEnd(t,toks[i+1])){sents.push(c);c=[]}});
+    return sents.map((s,si)=>{
+      const b4=sp,segs=colon(s).flatMap(cut);if(sp>b4)ls++;pz+=segs.length-1;
+      let str=segs.map(x=>x.join(' ')).join(lines?' //\n':' // ');
+      if(!(pi===paras.length-1&&si===sents.length-1)){str+=' //';pz++}
+      return str;
+    }).join(' ');
+  });
+  return{text:out.join('\n\n'),pz,sp:ls};
+}
+let undoTxt=null;
+$('aL').checked=S.lines!==false;$('aN').value=String(S.lim||16);
+$('aL').onchange=e=>{S.lines=e.target.checked;save()};
+$('aN').onchange=e=>{S.lim=+e.target.value;save()};
+$('tAuto').onclick=()=>{
+  if(!ta.value.trim()){ta.focus();return}
+  undoTxt=ta.value;const r=autoMark(ta.value,S.lim||16,$('aL').checked);
+  ta.value=r.text;ta.dispatchEvent(new Event('input'));
+  $('aMsg').textContent=`Fertig: ${r.pz} ${r.pz===1?'Pause':'Pausen'} gesetzt${r.sp?`, ${r.sp} ${r.sp===1?'langen Satz':'lange Sätze'} geteilt`:''}. Du kannst alles noch von Hand ändern.`;
+  $('aDone').hidden=false;
+};
+$('aUndo').onclick=()=>{if(undoTxt==null)return;ta.value=undoTxt;undoTxt=null;ta.dispatchEvent(new Event('input'));$('aDone').hidden=true};
+function show(id){['pv','ev','rv'].forEach(v=>$(v).hidden=v!==id);if(id==='pv')requestAnimationFrame(place)}
+$('toEd').onclick=()=>{setPlay(false);rec=null;setProbeBtn();if(dict&&listening)dict.stop().catch(()=>{});show('ev');meta()};
+$('go').onclick=()=>{parse(ta.value);elapsed=0;stamps=[];show('pv')};
+$('edBack').onclick=$('go').onclick;
+
+/* Probe-Modus */
+const prB=$('probe');
+function setProbeBtn(){prB.classList.toggle('on',!!rec);prB.textContent=rec?'Probe läuft – beenden':'Probe'}
+function armProbe(){
+  setPlay(false);if(dict&&listening)dict.stop().catch(()=>{});
+  resetPos();rec={t:[],skip:new Set(),src:{}};setProbeBtn();
+  chip('Probe bereit – starte mit Mikro oder Start',true);
+}
+prB.onclick=()=>{if(rec)finishProbe(true);else if(W.length)armProbe()};
+let rData=null;
+function finishProbe(manual){
+  clearTimeout(finT);if(!rec)return;const r=rec;rec=null;setProbeBtn();
+  setPlay(false);if(dict&&listening)dict.stop().catch(()=>{});
+  const T=r.t,n=W.length,idx=[];for(let k=0;k<n;k++)if(T[k]!=null)idx.push(k);
+  if(idx.length<8){chip(manual?'Probe abgebrochen – zu wenig gelesen':'Zu wenig für eine Auswertung');return}
+  const skip=r.skip,t0=T[idx[0]]-60000/S.wpm,dur=T[idx[idx.length-1]]-t0,avg=idx.length/(dur/60000);
+  const win=Math.min(10000,Math.max(3000,dur/2)),stp=Math.max(500,dur/80),pts=[];
+  for(let x=t0+Math.min(win,3000);x<=t0+dur+1;x+=stp){const w=Math.min(win,x-t0);let c=0;for(const k of idx)if(T[k]>x-w&&T[k]<=x)c++;pts.push([x-t0,c/(w/60000)])}
+  if(!pts.length)pts.push([dur,avg]);
+  const inZ=pts.filter(p=>p[1]>=115&&p[1]<=165).length/pts.length;
+  const sents=[];let a=0;
+  W.forEach((w,k)=>{if(w.pu===2||w.pe||k===n-1){sents.push([a,k]);a=k+1}});
+  const sp=sents.map(([a,b])=>{const ks=[];for(let k=a;k<=b;k++)if(T[k]!=null)ks.push(k);
+    if(ks.length<4)return 0;let dt=0;for(let j=1;j<ks.length;j++)dt+=Math.min(1500,T[ks[j]]-T[ks[j-1]]);
+    return dt>0?(ks.length-1)/(dt/60000):0});
+  const m=60000/avg,planned=[],held=new Set(),hang=[];
+  for(let k=0;k<n-1;k++){if(T[k]==null||T[k+1]==null)continue;const g=T[k+1]-T[k];
+    if(W[k].pz){planned.push(k);if(g-m>=600)held.add(k)}
+    else if(!W[k].pu&&g>3000)hang.push(k)}
+  const fast=sp.filter(v=>v>165).length,mode=(r.src.tempo||0)>(r.src.mic||0)?'tempo':'mic';
+  rData={dur,avg,pts};
+  const tTxt=avg>165?'Etwas zu schnell':avg<115?'Eher langsam':'Gutes Tempo';
+  const pTxt=!planned.length?'noch ohne Pausen':held.size/planned.length>=.7?'Pausen sitzen':'Pausen ausbaufähig';
+  $('rTitle').textContent=tTxt+', '+pTxt;
+  $('rSub').textContent=(idx.length-skip.size)+' von '+n+' Wörtern gelesen'+(mode==='tempo'?' · Tempo-Modus':' · mit Mikro');
+  const tl=[['Dauer',mmss(dur),''],['Ø Tempo',Math.round(avg),'Wörter/Min'],['Im Zielbereich',Math.round(inZ*100)+' %','115–165 Wörter/Min'],['Pausen gehalten',planned.length?held.size+'/'+planned.length:'–','geplante // Pausen'],['Evtl. übersprungen',skip.size,skip.size===1?'Wort':'Wörter']];
+  $('rTiles').innerHTML=tl.map(t=>`<div class="tile"><small>${t[0]}</small><b>${esc(t[1])}</b><span>${t[2]}</span></div>`).join('');
+  const tips=[];
+  if(mode==='tempo')tips.push(['warn','Diese Probe lief im Tempo-Modus – das Tempo kam von der App, nicht von dir. Für eine echte Auswertung mit Mikro proben.']);
+  if(avg>165)tips.push(['warn',`Du sprichst im Schnitt ${Math.round(avg)} Wörter pro Minute. Nimm dir 10–15 % mehr Zeit – Ziel sind etwa 130–160.`]);
+  else if(avg<115)tips.push(['warn',`Mit ${Math.round(avg)} Wörtern pro Minute wirkt es schnell schleppend. Zieh das Tempo leicht an.`]);
+  else tips.push(['',`Dein Schnitt von ${Math.round(avg)} Wörtern pro Minute liegt im angenehmen Bereich.`]);
+  if(fast)tips.push(['warn',`${fast} ${fast===1?'Satz war':'Sätze waren'} deutlich zu schnell – unten rot hinterlegt. Gerade dort lohnen sich Pausen.`]);
+  if(!planned.length)tips.push(['warn','Dein Text hat noch keine // Pausen. Setz sie nach Kernaussagen und vor wichtigen Zahlen.']);
+  else if(held.size<planned.length)tips.push([held.size/planned.length<.7?'warn':'',`Du hast ${held.size} von ${planned.length} geplanten Pausen gehalten. Zähl bei // innerlich bis zwei.`]);
+  if(hang.length)tips.push(['warn',`An ${hang.length} ${hang.length===1?'Stelle':'Stellen'} hast du über 3 Sekunden gestockt, z. B. nach „${W[hang[0]].t}“. Lies diese Übergänge nochmal laut.`]);
+  if(skip.size)tips.push(['',`${skip.size} ${skip.size===1?'Wort wurde':'Wörter wurden'} möglicherweise übersprungen (unten durchgestrichen) – oder die Erkennung hat sie nicht verstanden.`]);
+  if(tips.every(t=>!t[0]))tips.push(['','Starke Probe – so kannst du rausgehen.']);
+  $('rTips').innerHTML=tips.map(t=>`<li class="${t[0]}">${esc(t[1])}</li>`).join('');
+  let h='<p>';sents.forEach(([a,b],si)=>{const c=sp[si]>165?' f':sp[si]&&sp[si]<115?' s':'';h+=`<span class="sn${c}">`;
+    for(let k=a;k<=b;k++){const w=esc(W[k].t);h+=(skip.has(k)?`<s>${w}</s>`:T[k]==null?`<span class="un">${w}</span>`:w)+' ';
+      if(W[k].pz&&k<b)h+=`<span class="rpz${planned.includes(k)&&!held.has(k)?' miss':''}"></span> `}
+    h+='</span>';if(W[b].pz)h+=` <span class="rpz${planned.includes(b)&&!held.has(b)?' miss':''}"></span>`;h+=W[b].pe&&b<n-1?'</p><p>':' '});
+  $('rTxt').innerHTML=h+'</p>';
+  let hist=[];try{hist=JSON.parse(localStorage.getItem('sprechprompter.probes')||'[]')}catch(e){}
+  hist.unshift({d:new Date().toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),dur,wpm:Math.round(avg),z:Math.round(inZ*100),p:planned.length?held.size+'/'+planned.length:'–'});
+  hist=hist.slice(0,8);try{localStorage.setItem('sprechprompter.probes',JSON.stringify(hist))}catch(e){}
+  $('rHist').innerHTML=hist.map((x,i)=>`<tr${i?'':' style="font-weight:600"'}><td>${esc(x.d)}${i?'':' · jetzt'}</td><td>${mmss(+x.dur)}</td><td>${+x.wpm}</td><td>${+x.z} %</td><td>${esc(x.p)}</td></tr>`).join('');
+  show('rv');$('rv').querySelector('.rp').scrollTop=0;requestAnimationFrame(drawChart);
+}
+const rSvg=$('rSvg');
+function drawChart(){
+  if(!rData||$('rv').hidden)return;const Wd=rSvg.clientWidth,H=rSvg.clientHeight;if(!Wd)return;
+  const {dur,avg,pts}=rData,L=44,Rr=16,Tp=18,B=34,mx=Math.max(220,...pts.map(p=>p[1]+20));
+  const x=v=>L+v/dur*(Wd-L-Rr),y=v=>Tp+(1-(v-60)/(mx-60))*(H-Tp-B),cl=v=>Math.max(60,Math.min(mx,v));
+  const small=Wd<520,yt=[100,150,200].filter(v=>v<mx),xt=small?[0,dur]:[0,dur/2,dur];
+  const d=pts.map((p,i)=>(i?'L':'M')+x(p[0]).toFixed(1)+','+y(cl(p[1])).toFixed(1)).join('');
+  rSvg.innerHTML=`<rect x="${L}" y="${y(165)}" width="${Wd-L-Rr}" height="${y(115)-y(165)}" fill="rgba(255,255,255,.07)"/>
+  <text x="${Wd-Rr-6}" y="${y(165)+16}" text-anchor="end" fill="#8e939c" font-size="13">Zielbereich</text>
+  ${yt.map(v=>`<line x1="${L}" x2="${Wd-Rr}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(255,255,255,.08)"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end" fill="#8e939c" font-size="13">${v}</text>`).join('')}
+  ${xt.map((v,i)=>`<text x="${x(v)}" y="${H-10}" text-anchor="${i===0?'start':i===xt.length-1?'end':'middle'}" fill="#8e939c" font-size="13">${mmss(v)}</text>`).join('')}
+  <line x1="${L}" x2="${Wd-Rr}" y1="${y(cl(avg))}" y2="${y(cl(avg))}" stroke="#86caff" stroke-dasharray="5 5"/>
+  <text x="${L+6}" y="${y(cl(avg))-6}" fill="#86caff" font-size="13">Ø ${Math.round(avg)}</text>
+  <path d="${d}" fill="none" stroke="#ece9e2" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+  ${pts.filter(p=>p[1]>165).map(p=>`<circle cx="${x(p[0])}" cy="${y(cl(p[1]))}" r="3.5" fill="#ff5c45"/>`).join('')}`;
+}
+const cro=new ResizeObserver(drawChart);cro.observe(rSvg);
+$('rAgain').onclick=()=>{show('pv');requestAnimationFrame(armProbe)};
+$('rBack').onclick=$('rTop').onclick=()=>show('pv');
+
+document.addEventListener('keydown',e=>{
+  if($('pv').hidden||e.target.matches('input,select,textarea'))return;
+  if(e.key===' '){e.preventDefault();setPlay(!isOn())}
+  else if(e.key==='ArrowRight')setCur(cur+1);
+  else if(e.key==='ArrowLeft')setCur(cur-1);
+  else if(e.key==='ArrowUp'){e.preventDefault();S.wpm=Math.min(220,S.wpm+5);apply()}
+  else if(e.key==='ArrowDown'){e.preventDefault();S.wpm=Math.max(80,S.wpm-5);apply()}
+  else if(e.key==='m'||e.key==='M')micB.click();
+  else if(e.key==='Escape')$('sheet').classList.remove('open');
+});
+const ro=new ResizeObserver(()=>place());ro.observe(stage);
+if(document.fonts)document.fonts.ready.then(place);
+playBtn(false);parse(text);apply();
+}
+</script>
+</body></html>
